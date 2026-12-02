@@ -8,6 +8,7 @@ import Logo from '../../components/Logo.astro';
 import Navigation from '../../components/Navigation.astro';
 import { getTests, getMetadata } from '../../lib/data';
 import { getLinkBase } from '../../lib/links';
+import { sortedKeys } from '../../lib/utils';
 
 const metadata = await getMetadata();
 const tests = await getTests();
@@ -28,7 +29,7 @@ function parseSelector(selector: string) {
   return { elements, attributes };
 }
 
-const entries = Object.keys(tests).map((key) => {
+const entries = sortedKeys(tests).map((key) => {
   const selectors = tests[key].selectors ?? [];
   const parsed = selectors.map(parseSelector);
   return {
@@ -54,18 +55,21 @@ const allAttributes = [...new Set(entries.flatMap((e) => e.attributes))].sort();
     </ul>
 
     <h2>要素・属性からテストを探す</h2>
-    <p>
-      <label for="element-filter">要素</label>
-      <select id="element-filter">
-        <option value="">すべて</option>
-        {allElements.map((e) => <option value={e}>{e}</option>)}
-      </select>
-      <label for="attribute-filter">属性</label>
-      <select id="attribute-filter">
-        <option value="">すべて</option>
-        {allAttributes.map((a) => <option value={a}>{a}</option>)}
-      </select>
-    </p>
+    <form id="filter-form">
+      <p>
+        <label for="element-filter">要素</label>
+        <select id="element-filter">
+          <option value="">すべて</option>
+          {allElements.map((e) => <option value={e}>{e}</option>)}
+        </select>
+        <label for="attribute-filter">属性</label>
+        <select id="attribute-filter">
+          <option value="">すべて</option>
+          {allAttributes.map((a) => <option value={a}>{a}</option>)}
+        </select>
+        <button type="submit">探す</button>
+      </p>
+    </form>
     <p id="filter-status" role="status">{entries.length}件のテスト</p>
 
     <ul id="test-list">
@@ -74,7 +78,7 @@ const allAttributes = [...new Set(entries.flatMap((e) => e.attributes))].sort();
           <a href={`${base}results/${e.key}.html`}>{e.key}: {e.title}</a>
           {e.selectors.length > 0 && (
             <>
-              {' '}(<code>{e.selectors.join(' , ')}</code>)
+              {' '}(<code>{e.selectors.join(', ')}</code>)
             </>
           )}
         </li>
@@ -84,25 +88,32 @@ const allAttributes = [...new Set(entries.flatMap((e) => e.attributes))].sort();
 
   <Navigation showCriteriaLink showTechsLink />
 
-  <script is:inline>
-    var elementSelect = document.getElementById('element-filter');
-    var attributeSelect = document.getElementById('attribute-filter');
-    var items = Array.prototype.slice.call(document.querySelectorAll('#test-list > li'));
-    var status = document.getElementById('filter-status');
-    function update() {
-      var element = elementSelect.value;
-      var attribute = attributeSelect.value;
-      var shown = 0;
-      items.forEach(function (li) {
-        var ok =
-          (!element || JSON.parse(li.dataset.elements).indexOf(element) >= 0) &&
-          (!attribute || JSON.parse(li.dataset.attributes).indexOf(attribute) >= 0);
-        li.hidden = !ok;
-        if (ok) shown++;
+  <script>
+    const form = document.querySelector<HTMLFormElement>('#filter-form');
+    const elementSelect = document.querySelector<HTMLSelectElement>('#element-filter');
+    const attributeSelect = document.querySelector<HTMLSelectElement>('#attribute-filter');
+    const filterStatus = document.querySelector<HTMLElement>('#filter-status');
+    const items = Array.from(document.querySelectorAll<HTMLLIElement>('#test-list > li'), (li) => ({
+      li,
+      elements: JSON.parse(li.dataset.elements ?? '[]') as string[],
+      attributes: JSON.parse(li.dataset.attributes ?? '[]') as string[],
+    }));
+
+    if (form && elementSelect && attributeSelect && filterStatus) {
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const element = elementSelect.value;
+        const attribute = attributeSelect.value;
+        let shown = 0;
+        for (const { li, elements, attributes } of items) {
+          const matched =
+            (!element || elements.includes(element)) &&
+            (!attribute || attributes.includes(attribute));
+          li.hidden = !matched;
+          if (matched) shown++;
+        }
+        filterStatus.textContent = `${shown}件のテスト`;
       });
-      status.textContent = shown + '件のテスト';
     }
-    elementSelect.addEventListener('change', update);
-    attributeSelect.addEventListener('change', update);
   </script>
 </BaseLayout>
